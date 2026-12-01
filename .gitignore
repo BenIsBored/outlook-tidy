@@ -1,0 +1,12 @@
+# Real mailbox data and credentials: never commit
+.env
+.cache/
+data/
+logs/
+demo-data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/

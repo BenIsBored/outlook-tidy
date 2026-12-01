@@ -1,0 +1,22 @@
+sender,subject_contains,action,folder,rule,note
+@shopwell.example,dispatched|delivered|refund,file,Orders,y,order emails from a mixed sender go first
+deals@shopwell.example,,archive,,y,marketing half of the same shop
+tracking@parcelpoint.example,,file,Orders,y,
+@brightside-energy.example,,file,Bills & Finance,y,
+@riverside-water.example,,file,Bills & Finance,y,
+@fibrewave.example,,file,Bills & Finance,y,
+@northbank.example,,file,Bills & Finance,y,
+@skyhop.example,,file,Travel,y,
+@railnorth.example,,file,Travel,y,
+@cloudvault.example,,file,Accounts & Security,y,
+@pawprint-vets.example,,file,Dog,y,
+@liftlab.example,,file,Fitness,y,
+@northernrunning.example,,file,Fitness,y,
+@cragandchalk.example,,file,Fitness,y,
+@weeklybrew.example,,file,Newsletters,y,
+@datadigest.example,,file,Newsletters,y,
+@pixelforge.example,,archive,,y,
+@trailhead-outdoor.example,,archive,,y,
+@friendgrid.example,,archive,,y,
+alex.morgan@mailbox.example,,keep,,,real person
+sam.taylor@mailbox.example,,keep,,,real person

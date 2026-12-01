@@ -1,0 +1,95 @@
+"""Tests for plan matching, the dry-run proposal, moves/undo and rule building, all on fake data."""
+
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from outlook_tidy.apply import execute, propose, undo
+from outlook_tidy.fake import FakeClient
+from outlook_tidy.models import Message, best_unsubscribe_link
+from outlook_tidy.plan import PlanError, load_plan, match
+from outlook_tidy.rules import build_rule
+from outlook_tidy.runlog import RunLog
+
+NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
+
+
+def msg(mid, sender, subject="Hello", days_ago=100, flagged=False):
+    return Message(mid, sender, "", subject, NOW - timedelta(days=days_ago), True, flagged, "", "")
+
+
+def write_plan(tmp_path: Path, body: str) -> Path:
+    path = tmp_path / "plan.csv"
+    path.write_text("sender,subject_contains,action,folder,rule,note\n" + body)
+    return path
+
+
+def test_unsubscribe_prefers_https():
+    header = "<mailto:u@shop.example>, <https://shop.example/u?x=1>"
+    assert best_unsubscribe_link(header) == "https://shop.example/u?x=1"
+    assert best_unsubscribe_link("<mailto:u@shop.example>") == "mailto:u@shop.example"
+    assert best_unsubscribe_link("") == ""
+
+
+def test_first_match_wins_and_domain_covers_subdomains(tmp_path):
+    rows = load_plan(
+        write_plan(
+            tmp_path,
+            "@shop.example,dispatched|refund,file,Orders,y,\n"
+            "@shop.example,,archive,,y,\n",
+        )
+    )
+    assert match(rows, msg("1", "orders@shop.example", "Your order was DISPATCHED")).folder == "Orders"
+    assert match(rows, msg("2", "deals@mail.shop.example", "Sale!")).action == "archive"
+    assert match(rows, msg("3", "someone@notshop.example")) is None
+
+
+def test_plan_validation(tmp_path):
+    with pytest.raises(PlanError, match="needs a folder"):
+        load_plan(write_plan(tmp_path, "a@b.example,,file,,,\n"))
+    with pytest.raises(PlanError, match="should be one of"):
+        load_plan(write_plan(tmp_path, "a@b.example,,delete,,,\n"))
+
+
+def test_recent_flagged_and_keep_stay_in_inbox(tmp_path):
+    rows = load_plan(write_plan(tmp_path, "@a.example,,file,Stuff,,\nfriend@b.example,,keep,,,\n"))
+    messages = [
+        msg("old", "x@a.example"),
+        msg("new", "x@a.example", days_ago=5),
+        msg("flag", "x@a.example", flagged=True),
+        msg("friend", "friend@b.example"),
+        msg("other", "z@c.example"),
+    ]
+    p = propose(messages, rows, keep_days=30, now=NOW)
+    assert [m.id for m in p.moves["Stuff"]] == ["old"]
+    assert p.skipped_recent["Stuff"] == 1
+    assert p.skipped_flagged["Stuff"] == 1
+    assert p.kept == 1
+    assert [m.id for m in p.unmatched] == ["other"]
+
+
+def test_execute_then_undo_round_trip(tmp_path):
+    messages = [msg("1", "x@a.example"), msg("2", "y@b.example")]
+    client = FakeClient(messages)
+    rows = load_plan(write_plan(tmp_path, "@a.example,,file,Stuff,,\n@b.example,,archive,,,\n"))
+    proposal = propose(list(client.inbox_messages()), rows, keep_days=30, now=NOW)
+
+    log = RunLog(tmp_path / "logs", "apply")
+    assert execute(client, proposal, log) == (2, 0)
+    assert list(client.inbox_messages()) == []
+    assert "Stuff" in client.folders()
+
+    assert undo(client, log.path, RunLog(tmp_path / "logs", "undo")) == (2, 0)
+    assert {m.id for m in client.inbox_messages()} == {"1", "2"}
+
+
+def test_rule_shapes(tmp_path):
+    rows = load_plan(
+        write_plan(tmp_path, "@shop.example,refund,file,Orders,y,\nnews@x.example,,archive,,y,\n")
+    )
+    domain_rule = build_rule(rows[0], "fid", 3)
+    assert domain_rule["conditions"] == {"senderContains": ["shop.example"], "subjectContains": ["refund"]}
+    assert domain_rule["actions"] == {"moveToFolder": "fid", "stopProcessingRules": True}
+    address_rule = build_rule(rows[1], "arch", 4)
+    assert address_rule["conditions"] == {"fromAddresses": [{"emailAddress": {"address": "news@x.example"}}]}
