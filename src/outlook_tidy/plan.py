@@ -103,7 +103,35 @@ def load_plan(path: Path) -> list[PlanRow]:
     return rows
 
 
-def match(rows: list[PlanRow], message: Message) -> PlanRow | None:
+def load_overrides(path: Path) -> dict[str, PlanRow]:
+    """Optional per-message decisions (columns: id, action, folder, note) that beat plan.csv.
+
+    Useful for senders whose mail spans topics, such as a partner forwarding
+    everything from house sale paperwork to wedding quotes. No rules are made from these.
+    """
+    if not path.exists():
+        return {}
+    overrides: dict[str, PlanRow] = {}
+    errors: list[str] = []
+    with path.open(newline="", encoding="utf-8") as handle:
+        for line, raw in enumerate(csv.DictReader(handle), start=2):
+            message_id = (raw.get("id") or "").strip()
+            action = (raw.get("action") or "").strip().lower()
+            folder = (raw.get("folder") or "").strip()
+            if not message_id:
+                continue
+            if action not in ACTIONS or (action == "file" and not folder):
+                errors.append(f"line {line}: needs action file/archive/keep (and a folder for file)")
+                continue
+            overrides[message_id] = PlanRow(line, f"id:{message_id[:12]}", [], action, folder, False)
+    if errors:
+        raise PlanError(f"Problems in {path.name}:\n  " + "\n  ".join(errors))
+    return overrides
+
+
+def match(rows: list[PlanRow], message: Message, overrides: dict[str, PlanRow] | None = None) -> PlanRow | None:
+    if overrides and message.id in overrides:
+        return overrides[message.id]
     for row in rows:
         if row.matches(message):
             return row

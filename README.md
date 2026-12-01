@@ -78,6 +78,8 @@ Create `data/plan.csv` (see [examples/plan.demo.csv](examples/plan.demo.csv)):
 
 Rows are checked **top to bottom, first match wins**, so put narrow rows (sender + subject) above broad ones. That's how a shop that sends both orders and marketing gets split. Senders not in the plan stay in the inbox.
 
+For senders whose mail spans several topics (a partner forwarding everything from house paperwork to wedding quotes, say), add an optional `data/overrides.csv` with columns `id,action,folder,note`, where `id` comes from `messages.csv`. Overrides beat the plan and never create rules.
+
 Tip: hand `senders.csv` to Claude (or any assistant) and ask it to draft the plan, then edit the result.
 
 ### 3. Dry run, then apply
@@ -89,7 +91,7 @@ uv run outlook-tidy apply --apply      # moves mail after you type the confirmat
 
 Mail newer than 30 days (`--keep-days` changes this) and flagged mail always stays put. Each run writes a log to `logs/`.
 
-Start small: put a single sender in the plan, apply it, check in Outlook, try `undo`, then do the rest.
+Start small: `apply --only some-sender.example --apply` moves just that sender's mail. Check in Outlook, try `undo`, then do the rest.
 
 ### 4. Undo a run
 
@@ -104,7 +106,7 @@ uv run outlook-tidy rules              # dry run
 uv run outlook-tidy rules --apply
 ```
 
-Rules are named `outlook-tidy: <sender>` and show up in Outlook under **Settings → Mail → Rules**, where you can edit or delete them. Re-running skips rules that already exist. Domain rules use Outlook's "sender contains" match, so `@shop.example` becomes "sender contains shop.example".
+Neighbouring plan rows with the same destination (and no subject filter) are merged into one rule, so a plan of 150+ senders becomes a few dozen rules. Order is preserved, and each rule stops later rules running. Rules are named `outlook-tidy: <folder> <- <first sender> +N more` and show up in Outlook under **Settings → Mail → Rules**, where you can edit or delete them. Re-running skips rules that already exist (by name, so if you change the plan, delete the old `outlook-tidy:` rules first). Rules use Outlook's "sender contains" match, so `@shop.example` becomes "sender contains shop.example".
 
 ### 6. Unsubscribe list
 

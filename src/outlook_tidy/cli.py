@@ -11,8 +11,8 @@ from . import analyse as analyse_mod
 from .apply import count_undoable, execute, print_proposal, propose, resolve_folders, undo as undo_moves, write_preview
 from .config import PROJECT_ROOT, Settings
 from .graph import GraphError
-from .plan import PlanError, load_plan
-from .rules import build_rule, rule_name, wanted_rules
+from .plan import PlanError, load_overrides, load_plan
+from .rules import build_rule, group_rules, rule_name, wanted_rules
 from .runlog import RunLog
 from .unsubscribe import build_page
 
@@ -105,15 +105,24 @@ def analyse(keep_days: KeepDays = 30):
 def apply(
     keep_days: KeepDays = 30,
     really: Annotated[bool, typer.Option("--apply", help="Actually move mail. Without this it's a dry run.")] = False,
+    only: Annotated[
+        str, typer.Option(help="Only touch mail whose sender contains this text, e.g. a test sender.")
+    ] = "",
 ):
     """Move inbox mail according to data/plan.csv. Dry run unless --apply."""
 
     def go():
         settings = _settings()
         rows = load_plan(_plan_path())
+        overrides = load_overrides(settings.data_dir / "overrides.csv")
+        if overrides:
+            print(f"Using {len(overrides)} per-message overrides from overrides.csv")
         client = _client()
         messages = list(client.inbox_messages())
-        proposal = propose(messages, rows, keep_days)
+        if only:
+            messages = [m for m in messages if only.lower() in m.sender]
+            print(f"--only {only}: {len(messages)} matching messages")
+        proposal = propose(messages, rows, keep_days, overrides=overrides)
         print_proposal(proposal, keep_days)
         preview = settings.data_dir / "dry-run.csv"
         write_preview(proposal, preview)
@@ -139,14 +148,16 @@ def rules(really: Annotated[bool, typer.Option("--apply", help="Actually create 
 
     def go():
         settings = _settings()
-        rows = wanted_rules(load_plan(_plan_path()))
+        groups = group_rules(wanted_rules(load_plan(_plan_path())))
         client = _client()
         existing = client.rules()
         existing_names = {r.get("displayName") for r in existing}
-        todo = [r for r in rows if rule_name(r) not in existing_names]
-        print(f"{len(rows)} rules in the plan, {len(rows) - len(todo)} already exist, {len(todo)} to create.")
-        for row in todo:
-            print(f"  {row.label():<55} -> {row.destination}")
+        todo = [g for g in groups if rule_name(g) not in existing_names]
+        print(f"{len(groups)} rules in the plan, {len(groups) - len(todo)} already exist, {len(todo)} to create.")
+        for group in todo:
+            senders = ", ".join(group.senders())
+            subject = f" [subject: {' | '.join(group.subject_terms)}]" if group.subject_terms else ""
+            print(f"  -> {group.destination}: {senders[:90]}{'...' if len(senders) > 90 else ''}{subject}")
         if not todo:
             return
         if not really:
@@ -154,18 +165,18 @@ def rules(really: Annotated[bool, typer.Option("--apply", help="Actually create 
             return
         _confirm(f"CREATE {len(todo)}")
         log = RunLog(settings.log_dir, "rules", demo=settings.demo)
-        folder_ids = resolve_folders(client, {r.destination for r in todo}, log, create=True)
+        folder_ids = resolve_folders(client, {g.destination for g in todo}, log, create=True)
         sequence = max((r.get("sequence", 0) for r in existing), default=0) + 1
         created = 0
-        for row in todo:
-            rule = build_rule(row, folder_ids[row.destination], sequence)
+        for group in todo:
+            rule = build_rule(group, folder_ids[group.destination], sequence)
             try:
                 client.create_rule(rule)
             except GraphError as exc:
                 log.write("rule_failed", rule=rule["displayName"], error=str(exc))
                 print(f"  Failed: {rule['displayName']}: {exc}")
                 continue
-            log.write("rule_created", rule=rule["displayName"], conditions=rule["conditions"], folder=row.destination)
+            log.write("rule_created", rule=rule["displayName"], conditions=rule["conditions"], folder=group.destination)
             created += 1
             sequence += 1
         log.write("finish", created=created)

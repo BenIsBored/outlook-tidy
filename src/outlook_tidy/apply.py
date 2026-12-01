@@ -25,11 +25,17 @@ class Proposal:
         return sum(len(v) for v in self.moves.values())
 
 
-def propose(messages: list[Message], rows: list[PlanRow], keep_days: int, now: datetime | None = None) -> Proposal:
+def propose(
+    messages: list[Message],
+    rows: list[PlanRow],
+    keep_days: int,
+    now: datetime | None = None,
+    overrides: dict[str, PlanRow] | None = None,
+) -> Proposal:
     cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=keep_days)
     proposal = Proposal(total=len(messages))
     for message in messages:
-        row = match(rows, message)
+        row = match(rows, message, overrides)
         if row is None:
             proposal.unmatched.append(message)
         elif row.action == "keep":

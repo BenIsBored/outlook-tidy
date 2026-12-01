@@ -9,7 +9,7 @@ from outlook_tidy.apply import execute, propose, undo
 from outlook_tidy.fake import FakeClient
 from outlook_tidy.models import Message, best_unsubscribe_link
 from outlook_tidy.plan import PlanError, load_plan, match
-from outlook_tidy.rules import build_rule
+from outlook_tidy.rules import build_rule, group_rules
 from outlook_tidy.runlog import RunLog
 
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
@@ -88,8 +88,33 @@ def test_rule_shapes(tmp_path):
     rows = load_plan(
         write_plan(tmp_path, "@shop.example,refund,file,Orders,y,\nnews@x.example,,archive,,y,\n")
     )
-    domain_rule = build_rule(rows[0], "fid", 3)
+    groups = group_rules(rows)
+    domain_rule = build_rule(groups[0], "fid", 3)
     assert domain_rule["conditions"] == {"senderContains": ["shop.example"], "subjectContains": ["refund"]}
     assert domain_rule["actions"] == {"moveToFolder": "fid", "stopProcessingRules": True}
-    address_rule = build_rule(rows[1], "arch", 4)
-    assert address_rule["conditions"] == {"fromAddresses": [{"emailAddress": {"address": "news@x.example"}}]}
+    address_rule = build_rule(groups[1], "arch", 4)
+    assert address_rule["conditions"] == {"senderContains": ["news@x.example"]}
+
+
+def test_only_neighbouring_rows_merge(tmp_path):
+    rows = load_plan(
+        write_plan(
+            tmp_path,
+            "@a.example,,archive,,y,\n@b.example,,archive,,y,\n"
+            "@c.example,,file,Orders,y,\n@d.example,,archive,,y,\n",
+        )
+    )
+    groups = group_rules(rows)
+    assert [g.senders() for g in groups] == [["a.example", "b.example"], ["c.example"], ["d.example"]]
+
+
+def test_override_beats_plan(tmp_path):
+    from outlook_tidy.plan import load_overrides
+
+    rows = load_plan(write_plan(tmp_path, "partner@mail.example,,keep,,,\n"))
+    (tmp_path / "overrides.csv").write_text("id,action,folder,note\nm2,file,House,\n")
+    overrides = load_overrides(tmp_path / "overrides.csv")
+    messages = [msg("m1", "partner@mail.example"), msg("m2", "partner@mail.example", "Re: house sale")]
+    p = propose(messages, rows, keep_days=30, now=NOW, overrides=overrides)
+    assert [m.id for m in p.moves["House"]] == ["m2"]
+    assert p.kept == 1
