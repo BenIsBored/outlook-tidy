@@ -11,7 +11,7 @@ PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Unsubscribe list</title>
 <style>
-  :root {{ --bg:#f7f7f5; --card:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#e3e3de; --accent:#2f6fdf; --done:#9a9a94; }}
+  :root {{ color-scheme:light dark; --bg:#f7f7f5; --card:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#e3e3de; --accent:#2f6fdf; --done:#9a9a94; }}
   @media (prefers-color-scheme: dark) {{
     :root {{ --bg:#161615; --card:#1f1f1d; --ink:#ececea; --muted:#a3a39e; --line:#33332f; --accent:#7aa7ff; --done:#6b6b66; }}
   }}
