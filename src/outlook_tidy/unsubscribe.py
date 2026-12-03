@@ -72,7 +72,11 @@ def build_page(senders: list[dict], path: Path) -> int:
     rows = []
     for s in listed:
         link = s["unsubscribe"]
-        label = "Email to unsubscribe" if link.lower().startswith("mailto:") else "Unsubscribe page"
+        label = (
+            "Email to unsubscribe"
+            if link.lower().startswith("mailto:")
+            else "Unsubscribe page"
+        )
         rows.append(
             "<tr>"
             f'<td><input type="checkbox" data-sender="{escape(s["sender"])}" aria-label="Done"></td>'
@@ -86,7 +90,11 @@ def build_page(senders: list[dict], path: Path) -> int:
         )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        PAGE.format(count=len(listed), generated=date.today().strftime("%d/%m/%Y"), rows="\n".join(rows)),
+        PAGE.format(
+            count=len(listed),
+            generated=date.today().strftime("%d/%m/%Y"),
+            rows="\n".join(rows),
+        ),
         encoding="utf-8",
     )
     return len(listed)

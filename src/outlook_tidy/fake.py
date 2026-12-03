@@ -2,67 +2,249 @@
 
 import random
 from collections.abc import Iterator
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from .graph import MoveResult
 from .models import Message
 
 # (name, address, emails per year, read rate, has unsubscribe, subjects)
 SENDERS = [
-    ("The Weekly Brew", "news@weeklybrew.example", 52, 0.2, True,
-     ["This week: cold brew season", "Five beans worth trying", "Your weekly brew is here"]),
-    ("Trailhead Outdoor", "offers@trailhead-outdoor.example", 90, 0.1, True,
-     ["Up to 40% off waterproofs", "New season boots have landed", "Last chance: weekend sale"]),
-    ("Pixel Forge Games", "hello@pixelforge.example", 40, 0.3, True,
-     ["Our autumn sale starts now", "Patch notes: 2.4", "Wishlist item on sale"]),
-    ("Northern Running Co", "team@northernrunning.example", 30, 0.5, True,
-     ["Your race entry is confirmed", "Club night moves to Thursday", "New trail shoes in store"]),
-    ("Crag & Chalk Climbing", "info@cragandchalk.example", 24, 0.6, True,
-     ["New problems set this week", "Membership renewal reminder", "Bouldering league results"]),
-    ("Data Digest", "digest@datadigest.example", 52, 0.15, True,
-     ["Data Digest #212", "Data Digest #213", "Data Digest: the year in charts"]),
-    ("Shopwell", "deals@shopwell.example", 120, 0.05, True,
-     ["Deals picked for you", "Flash sale ends tonight", "Back in stock: things you viewed"]),
-    ("Shopwell", "orders@shopwell.example", 20, 0.95, False,
-     ["Your order has been dispatched", "Your order has been delivered", "Your refund has been processed"]),
-    ("Parcelpoint", "tracking@parcelpoint.example", 25, 0.9, False,
-     ["Your parcel is on its way", "Delivered: your parcel", "We missed you today"]),
-    ("Brightside Energy", "billing@brightside-energy.example", 12, 0.9, False,
-     ["Your energy bill is ready", "Time for a meter reading", "Your annual statement"]),
-    ("Riverside Water", "accounts@riverside-water.example", 4, 0.9, False,
-     ["Your water bill", "Payment received, thank you"]),
-    ("Fibrewave Broadband", "billing@fibrewave.example", 12, 0.85, True,
-     ["Your Fibrewave bill", "Upgrade to full fibre", "Planned maintenance in your area"]),
-    ("Northbank", "alerts@northbank.example", 30, 0.8, False,
-     ["Your statement is ready", "A payment has left your account", "New payee added"]),
-    ("SkyHop Airways", "bookings@skyhop.example", 8, 0.95, True,
-     ["Your booking confirmation", "Check in now for your flight", "Fares from 29.99"]),
-    ("RailNorth Tickets", "tickets@railnorth.example", 10, 0.95, True,
-     ["Your e-ticket", "Your journey receipt", "Delay Repay: claim now"]),
-    ("CloudVault", "no-reply@accounts.cloudvault.example", 15, 0.7, False,
-     ["New sign-in to your account", "Your storage is 80% full", "Verify your email address"]),
-    ("FriendGrid", "notifications@friendgrid.example", 150, 0.05, True,
-     ["You have 3 new notifications", "Someone mentioned you", "Memories from this day"]),
-    ("Pawprint Vets", "reminders@pawprint-vets.example", 6, 0.95, False,
-     ["Booster jab due", "Flea and worm reminder", "Appointment confirmed"]),
-    ("Lift Lab Gym", "members@liftlab.example", 20, 0.4, True,
-     ["Class timetable changes", "Bring a friend for free", "Your membership payment"]),
-    ("Alex Morgan", "alex.morgan@mailbox.example", 25, 1.0, False,
-     ["Weekend plans?", "Photos from Saturday", "Re: that recipe"]),
-    ("Sam Taylor", "sam.taylor@mailbox.example", 15, 1.0, False,
-     ["Quick question", "Re: house stuff", "Lunch next week?"]),
+    (
+        "The Weekly Brew",
+        "news@weeklybrew.example",
+        52,
+        0.2,
+        True,
+        [
+            "This week: cold brew season",
+            "Five beans worth trying",
+            "Your weekly brew is here",
+        ],
+    ),
+    (
+        "Trailhead Outdoor",
+        "offers@trailhead-outdoor.example",
+        90,
+        0.1,
+        True,
+        [
+            "Up to 40% off waterproofs",
+            "New season boots have landed",
+            "Last chance: weekend sale",
+        ],
+    ),
+    (
+        "Pixel Forge Games",
+        "hello@pixelforge.example",
+        40,
+        0.3,
+        True,
+        ["Our autumn sale starts now", "Patch notes: 2.4", "Wishlist item on sale"],
+    ),
+    (
+        "Northern Running Co",
+        "team@northernrunning.example",
+        30,
+        0.5,
+        True,
+        [
+            "Your race entry is confirmed",
+            "Club night moves to Thursday",
+            "New trail shoes in store",
+        ],
+    ),
+    (
+        "Crag & Chalk Climbing",
+        "info@cragandchalk.example",
+        24,
+        0.6,
+        True,
+        [
+            "New problems set this week",
+            "Membership renewal reminder",
+            "Bouldering league results",
+        ],
+    ),
+    (
+        "Data Digest",
+        "digest@datadigest.example",
+        52,
+        0.15,
+        True,
+        ["Data Digest #212", "Data Digest #213", "Data Digest: the year in charts"],
+    ),
+    (
+        "Shopwell",
+        "deals@shopwell.example",
+        120,
+        0.05,
+        True,
+        [
+            "Deals picked for you",
+            "Flash sale ends tonight",
+            "Back in stock: things you viewed",
+        ],
+    ),
+    (
+        "Shopwell",
+        "orders@shopwell.example",
+        20,
+        0.95,
+        False,
+        [
+            "Your order has been dispatched",
+            "Your order has been delivered",
+            "Your refund has been processed",
+        ],
+    ),
+    (
+        "Parcelpoint",
+        "tracking@parcelpoint.example",
+        25,
+        0.9,
+        False,
+        ["Your parcel is on its way", "Delivered: your parcel", "We missed you today"],
+    ),
+    (
+        "Brightside Energy",
+        "billing@brightside-energy.example",
+        12,
+        0.9,
+        False,
+        [
+            "Your energy bill is ready",
+            "Time for a meter reading",
+            "Your annual statement",
+        ],
+    ),
+    (
+        "Riverside Water",
+        "accounts@riverside-water.example",
+        4,
+        0.9,
+        False,
+        ["Your water bill", "Payment received, thank you"],
+    ),
+    (
+        "Fibrewave Broadband",
+        "billing@fibrewave.example",
+        12,
+        0.85,
+        True,
+        [
+            "Your Fibrewave bill",
+            "Upgrade to full fibre",
+            "Planned maintenance in your area",
+        ],
+    ),
+    (
+        "Northbank",
+        "alerts@northbank.example",
+        30,
+        0.8,
+        False,
+        [
+            "Your statement is ready",
+            "A payment has left your account",
+            "New payee added",
+        ],
+    ),
+    (
+        "SkyHop Airways",
+        "bookings@skyhop.example",
+        8,
+        0.95,
+        True,
+        [
+            "Your booking confirmation",
+            "Check in now for your flight",
+            "Fares from 29.99",
+        ],
+    ),
+    (
+        "RailNorth Tickets",
+        "tickets@railnorth.example",
+        10,
+        0.95,
+        True,
+        ["Your e-ticket", "Your journey receipt", "Delay Repay: claim now"],
+    ),
+    (
+        "CloudVault",
+        "no-reply@accounts.cloudvault.example",
+        15,
+        0.7,
+        False,
+        [
+            "New sign-in to your account",
+            "Your storage is 80% full",
+            "Verify your email address",
+        ],
+    ),
+    (
+        "FriendGrid",
+        "notifications@friendgrid.example",
+        150,
+        0.05,
+        True,
+        [
+            "You have 3 new notifications",
+            "Someone mentioned you",
+            "Memories from this day",
+        ],
+    ),
+    (
+        "Pawprint Vets",
+        "reminders@pawprint-vets.example",
+        6,
+        0.95,
+        False,
+        ["Booster jab due", "Flea and worm reminder", "Appointment confirmed"],
+    ),
+    (
+        "Lift Lab Gym",
+        "members@liftlab.example",
+        20,
+        0.4,
+        True,
+        [
+            "Class timetable changes",
+            "Bring a friend for free",
+            "Your membership payment",
+        ],
+    ),
+    (
+        "Alex Morgan",
+        "alex.morgan@mailbox.example",
+        25,
+        1.0,
+        False,
+        ["Weekend plans?", "Photos from Saturday", "Re: that recipe"],
+    ),
+    (
+        "Sam Taylor",
+        "sam.taylor@mailbox.example",
+        15,
+        1.0,
+        False,
+        ["Quick question", "Re: house stuff", "Lunch next week?"],
+    ),
 ]
 
 FOLDERS = ["Inbox", "Archive", "Drafts", "Sent Items", "Deleted Items", "Junk Email"]
 
 
-def demo_messages(seed: int = 7, years: float = 3.0, now: datetime | None = None) -> list[Message]:
+def demo_messages(
+    seed: int = 7, years: float = 3.0, now: datetime | None = None
+) -> list[Message]:
     rng = random.Random(seed)
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     messages: list[Message] = []
     for name, address, per_year, read_rate, unsub, subjects in SENDERS:
         for _ in range(int(per_year * years * rng.uniform(0.15, 0.35))):
-            received = now - timedelta(minutes=rng.randint(60, int(years * 365 * 24 * 60)))
+            received = now - timedelta(
+                minutes=rng.randint(60, int(years * 365 * 24 * 60))
+            )
             domain = address.split("@")[1]
             messages.append(
                 Message(
@@ -85,9 +267,13 @@ class FakeClient:
     """Same surface as GraphClient, backed by memory."""
 
     def __init__(self, messages: list[Message] | None = None):
-        self._messages = {m.id: m for m in (messages if messages is not None else demo_messages())}
+        self._messages = {
+            m.id: m for m in (messages if messages is not None else demo_messages())
+        }
         self._location = {mid: "folder-inbox" for mid in self._messages}
-        self._folders = {name: f"folder-{name.lower().replace(' ', '-')}" for name in FOLDERS}
+        self._folders = {
+            name: f"folder-{name.lower().replace(' ', '-')}" for name in FOLDERS
+        }
         self._rules: list[dict] = []
 
     def inbox_messages(self) -> Iterator[Message]:

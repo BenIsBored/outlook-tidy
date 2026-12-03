@@ -3,7 +3,7 @@
 import csv
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from .models import Message
@@ -32,7 +32,7 @@ def propose(
     now: datetime | None = None,
     overrides: dict[str, PlanRow] | None = None,
 ) -> Proposal:
-    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=keep_days)
+    cutoff = (now or datetime.now(UTC)) - timedelta(days=keep_days)
     proposal = Proposal(total=len(messages))
     for message in messages:
         row = match(rows, message, overrides)
@@ -51,7 +51,9 @@ def propose(
 
 def print_proposal(proposal: Proposal, keep_days: int) -> None:
     destinations = sorted(
-        set(proposal.moves) | set(proposal.skipped_recent) | set(proposal.skipped_flagged),
+        set(proposal.moves)
+        | set(proposal.skipped_recent)
+        | set(proposal.skipped_flagged),
         key=lambda d: -len(proposal.moves.get(d, [])),
     )
     print(f"\n{'Destination':<28}{'Move':>8}{'Recent':>8}{'Flagged':>9}")
@@ -63,7 +65,9 @@ def print_proposal(proposal: Proposal, keep_days: int) -> None:
         )
     print("-" * 53)
     stays = proposal.total - proposal.move_count
-    print(f"Inbox now: {proposal.total}   to move: {proposal.move_count}   stays in inbox: {stays}")
+    print(
+        f"Inbox now: {proposal.total}   to move: {proposal.move_count}   stays in inbox: {stays}"
+    )
     print(
         f"  (stays = kept by plan {proposal.kept}, newer than {keep_days} days "
         f"{sum(proposal.skipped_recent.values())}, flagged {sum(proposal.skipped_flagged.values())}, "
@@ -83,10 +87,14 @@ def write_preview(proposal: Proposal, path: Path) -> None:
         writer.writerow(["destination", "sender", "subject", "received"])
         for dest, messages in sorted(proposal.moves.items()):
             for m in messages:
-                writer.writerow([dest, m.sender, m.subject, m.received.date().isoformat()])
+                writer.writerow(
+                    [dest, m.sender, m.subject, m.received.date().isoformat()]
+                )
 
 
-def resolve_folders(client, names: set[str], log: RunLog, create: bool) -> dict[str, str]:
+def resolve_folders(
+    client, names: set[str], log: RunLog, create: bool
+) -> dict[str, str]:
     """Map destination names to folder ids, creating missing folders if allowed."""
     existing = {name.lower(): fid for name, fid in client.folders().items()}
     ids: dict[str, str] = {}
@@ -113,14 +121,23 @@ def execute(client, proposal: Proposal, log: RunLog) -> tuple[int, int]:
         print(f"Moving {len(messages)} to {dest}...", flush=True)
         for result in client.move_messages(list(by_id), folder_ids[dest]):
             m = by_id[result.old_id]
-            base = {"message_id": result.old_id, "sender": m.sender, "subject": m.subject, "to_folder": dest}
+            base = {
+                "message_id": result.old_id,
+                "sender": m.sender,
+                "subject": m.subject,
+                "to_folder": dest,
+            }
             if result.error:
                 failed += 1
                 log.write("move_failed", **base, error=result.error)
             else:
                 moved += 1
                 log.write(
-                    "move", **base, new_id=result.new_id, from_folder_id=inbox_id, to_folder_id=folder_ids[dest]
+                    "move",
+                    **base,
+                    new_id=result.new_id,
+                    from_folder_id=inbox_id,
+                    to_folder_id=folder_ids[dest],
                 )
     log.write("finish", moved=moved, failed=failed)
     return moved, failed
@@ -139,7 +156,12 @@ def undo(client, log_path: Path, log: RunLog) -> tuple[int, int]:
                 log.write("undo_failed", message_id=result.old_id, error=result.error)
             else:
                 moved += 1
-                log.write("undo_move", message_id=result.old_id, new_id=result.new_id, to_folder_id=folder_id)
+                log.write(
+                    "undo_move",
+                    message_id=result.old_id,
+                    new_id=result.new_id,
+                    to_folder_id=folder_id,
+                )
     log.write("finish", moved=moved, failed=failed)
     return moved, failed
 

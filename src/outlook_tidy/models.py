@@ -39,15 +39,19 @@ def best_unsubscribe_link(header: str) -> str:
 
 def from_graph(item: dict) -> Message:
     sender = (item.get("from") or {}).get("emailAddress") or {}
-    headers = {h["name"].lower(): h["value"] for h in item.get("internetMessageHeaders") or []}
+    headers = {
+        h["name"].lower(): h["value"] for h in item.get("internetMessageHeaders") or []
+    }
     return Message(
         id=item["id"],
         sender=(sender.get("address") or "").lower(),
         name=sender.get("name") or "",
         subject=item.get("subject") or "",
-        received=datetime.fromisoformat(item["receivedDateTime"].replace("Z", "+00:00")),
+        received=datetime.fromisoformat(item["receivedDateTime"]),
         is_read=bool(item.get("isRead")),
         flagged=(item.get("flag") or {}).get("flagStatus") == "flagged",
-        preview=(item.get("bodyPreview") or "").replace("\r", " ").replace("\n", " ")[:200],
+        preview=(item.get("bodyPreview") or "")
+        .replace("\r", " ")
+        .replace("\n", " ")[:200],
         unsubscribe=best_unsubscribe_link(headers.get("list-unsubscribe", "")),
     )

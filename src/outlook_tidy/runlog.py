@@ -1,7 +1,7 @@
 """Append-only JSONL log per run, so every change can be audited and undone."""
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -13,7 +13,11 @@ class RunLog:
         self.write("start", command=command, **context)
 
     def write(self, event: str, **fields) -> None:
-        record = {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), "event": event, **fields}
+        record = {
+            "ts": datetime.now(UTC).isoformat(timespec="seconds"),
+            "event": event,
+            **fields,
+        }
         with self.path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 

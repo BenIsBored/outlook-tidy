@@ -1,6 +1,6 @@
 """Tests for plan matching, the dry-run proposal, moves/undo and rule building, all on fake data."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -12,11 +12,13 @@ from outlook_tidy.plan import PlanError, load_plan, match
 from outlook_tidy.rules import build_rule, group_rules
 from outlook_tidy.runlog import RunLog
 
-NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 1, tzinfo=UTC)
 
 
 def msg(mid, sender, subject="Hello", days_ago=100, flagged=False):
-    return Message(mid, sender, "", subject, NOW - timedelta(days=days_ago), True, flagged, "", "")
+    return Message(
+        mid, sender, "", subject, NOW - timedelta(days=days_ago), True, flagged, "", ""
+    )
 
 
 def write_plan(tmp_path: Path, body: str) -> Path:
@@ -40,7 +42,10 @@ def test_first_match_wins_and_domain_covers_subdomains(tmp_path):
             "@shop.example,,archive,,y,\n",
         )
     )
-    assert match(rows, msg("1", "orders@shop.example", "Your order was DISPATCHED")).folder == "Orders"
+    assert (
+        match(rows, msg("1", "orders@shop.example", "Your order was DISPATCHED")).folder
+        == "Orders"
+    )
     assert match(rows, msg("2", "deals@mail.shop.example", "Sale!")).action == "archive"
     assert match(rows, msg("3", "someone@notshop.example")) is None
 
@@ -53,7 +58,9 @@ def test_plan_validation(tmp_path):
 
 
 def test_recent_flagged_and_keep_stay_in_inbox(tmp_path):
-    rows = load_plan(write_plan(tmp_path, "@a.example,,file,Stuff,,\nfriend@b.example,,keep,,,\n"))
+    rows = load_plan(
+        write_plan(tmp_path, "@a.example,,file,Stuff,,\nfriend@b.example,,keep,,,\n")
+    )
     messages = [
         msg("old", "x@a.example"),
         msg("new", "x@a.example", days_ago=5),
@@ -72,7 +79,9 @@ def test_recent_flagged_and_keep_stay_in_inbox(tmp_path):
 def test_execute_then_undo_round_trip(tmp_path):
     messages = [msg("1", "x@a.example"), msg("2", "y@b.example")]
     client = FakeClient(messages)
-    rows = load_plan(write_plan(tmp_path, "@a.example,,file,Stuff,,\n@b.example,,archive,,,\n"))
+    rows = load_plan(
+        write_plan(tmp_path, "@a.example,,file,Stuff,,\n@b.example,,archive,,,\n")
+    )
     proposal = propose(list(client.inbox_messages()), rows, keep_days=30, now=NOW)
 
     log = RunLog(tmp_path / "logs", "apply")
@@ -86,12 +95,21 @@ def test_execute_then_undo_round_trip(tmp_path):
 
 def test_rule_shapes(tmp_path):
     rows = load_plan(
-        write_plan(tmp_path, "@shop.example,refund,file,Orders,y,\nnews@x.example,,archive,,y,\n")
+        write_plan(
+            tmp_path,
+            "@shop.example,refund,file,Orders,y,\nnews@x.example,,archive,,y,\n",
+        )
     )
     groups = group_rules(rows)
     domain_rule = build_rule(groups[0], "fid", 3)
-    assert domain_rule["conditions"] == {"senderContains": ["shop.example"], "subjectContains": ["refund"]}
-    assert domain_rule["actions"] == {"moveToFolder": "fid", "stopProcessingRules": True}
+    assert domain_rule["conditions"] == {
+        "senderContains": ["shop.example"],
+        "subjectContains": ["refund"],
+    }
+    assert domain_rule["actions"] == {
+        "moveToFolder": "fid",
+        "stopProcessingRules": True,
+    }
     address_rule = build_rule(groups[1], "arch", 4)
     assert address_rule["conditions"] == {"senderContains": ["news@x.example"]}
 
@@ -105,7 +123,11 @@ def test_only_neighbouring_rows_merge(tmp_path):
         )
     )
     groups = group_rules(rows)
-    assert [g.senders() for g in groups] == [["a.example", "b.example"], ["c.example"], ["d.example"]]
+    assert [g.senders() for g in groups] == [
+        ["a.example", "b.example"],
+        ["c.example"],
+        ["d.example"],
+    ]
 
 
 def test_override_beats_plan(tmp_path):
@@ -114,7 +136,10 @@ def test_override_beats_plan(tmp_path):
     rows = load_plan(write_plan(tmp_path, "partner@mail.example,,keep,,,\n"))
     (tmp_path / "overrides.csv").write_text("id,action,folder,note\nm2,file,House,\n")
     overrides = load_overrides(tmp_path / "overrides.csv")
-    messages = [msg("m1", "partner@mail.example"), msg("m2", "partner@mail.example", "Re: house sale")]
+    messages = [
+        msg("m1", "partner@mail.example"),
+        msg("m2", "partner@mail.example", "Re: house sale"),
+    ]
     p = propose(messages, rows, keep_days=30, now=NOW, overrides=overrides)
     assert [m.id for m in p.moves["House"]] == ["m2"]
     assert p.kept == 1

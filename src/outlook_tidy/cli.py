@@ -8,7 +8,15 @@ from typing import Annotated
 import typer
 
 from . import analyse as analyse_mod
-from .apply import count_undoable, execute, print_proposal, propose, resolve_folders, undo as undo_moves, write_preview
+from .apply import (
+    count_undoable,
+    execute,
+    print_proposal,
+    propose,
+    resolve_folders,
+    write_preview,
+)
+from .apply import undo as undo_moves
 from .config import PROJECT_ROOT, Settings
 from .graph import GraphError
 from .plan import PlanError, load_overrides, load_plan
@@ -19,11 +27,17 @@ from .unsubscribe import build_page
 app = typer.Typer(add_completion=False, no_args_is_help=True, help=__doc__)
 state: dict = {"settings": Settings()}
 
-KeepDays = Annotated[int, typer.Option(help="Never move mail newer than this many days.")]
+KeepDays = Annotated[
+    int, typer.Option(help="Never move mail newer than this many days.")
+]
 
 
 @app.callback()
-def main(demo: Annotated[bool, typer.Option("--demo", help="Use a made-up mailbox. No sign-in needed.")] = False):
+def main(
+    demo: Annotated[
+        bool, typer.Option("--demo", help="Use a made-up mailbox. No sign-in needed.")
+    ] = False,
+):
     state["settings"] = Settings(demo=demo)
 
 
@@ -44,7 +58,11 @@ def _client():
 
 
 def _confirm(phrase: str) -> None:
-    typed = typer.prompt(f'Type "{phrase}" to go ahead (anything else cancels)', default="", show_default=False)
+    typed = typer.prompt(
+        f'Type "{phrase}" to go ahead (anything else cancels)',
+        default="",
+        show_default=False,
+    )
     if typed.strip() != phrase:
         print("Cancelled. Nothing was changed.")
         raise typer.Exit(1)
@@ -104,9 +122,17 @@ def analyse(keep_days: KeepDays = 30):
 @app.command()
 def apply(
     keep_days: KeepDays = 30,
-    really: Annotated[bool, typer.Option("--apply", help="Actually move mail. Without this it's a dry run.")] = False,
+    really: Annotated[
+        bool,
+        typer.Option(
+            "--apply", help="Actually move mail. Without this it's a dry run."
+        ),
+    ] = False,
     only: Annotated[
-        str, typer.Option(help="Only touch mail whose sender contains this text, e.g. a test sender.")
+        str,
+        typer.Option(
+            help="Only touch mail whose sender contains this text, e.g. a test sender."
+        ),
     ] = "",
 ):
     """Move inbox mail according to data/plan.csv. Dry run unless --apply."""
@@ -134,16 +160,28 @@ def apply(
             print("Nothing to move.")
             return
         _confirm(f"MOVE {proposal.move_count}")
-        log = RunLog(settings.log_dir, "apply", demo=settings.demo, keep_days=keep_days, planned=proposal.move_count)
+        log = RunLog(
+            settings.log_dir,
+            "apply",
+            demo=settings.demo,
+            keep_days=keep_days,
+            planned=proposal.move_count,
+        )
         moved, failed = execute(client, proposal, log)
         print(f"\nMoved {moved}, failed {failed}. Log: {log.path}")
-        print(f"To reverse this run: outlook-tidy undo {log.path.relative_to(PROJECT_ROOT)}")
+        print(
+            f"To reverse this run: outlook-tidy undo {log.path.relative_to(PROJECT_ROOT)}"
+        )
 
     _run(go)
 
 
 @app.command()
-def rules(really: Annotated[bool, typer.Option("--apply", help="Actually create rules.")] = False):
+def rules(
+    really: Annotated[
+        bool, typer.Option("--apply", help="Actually create rules.")
+    ] = False,
+):
     """Create Outlook inbox rules for plan rows marked rule=y. Dry run unless --apply."""
 
     def go():
@@ -153,11 +191,19 @@ def rules(really: Annotated[bool, typer.Option("--apply", help="Actually create 
         existing = client.rules()
         existing_names = {r.get("displayName") for r in existing}
         todo = [g for g in groups if rule_name(g) not in existing_names]
-        print(f"{len(groups)} rules in the plan, {len(groups) - len(todo)} already exist, {len(todo)} to create.")
+        print(
+            f"{len(groups)} rules in the plan, {len(groups) - len(todo)} already exist, {len(todo)} to create."
+        )
         for group in todo:
             senders = ", ".join(group.senders())
-            subject = f" [subject: {' | '.join(group.subject_terms)}]" if group.subject_terms else ""
-            print(f"  -> {group.destination}: {senders[:90]}{'...' if len(senders) > 90 else ''}{subject}")
+            subject = (
+                f" [subject: {' | '.join(group.subject_terms)}]"
+                if group.subject_terms
+                else ""
+            )
+            print(
+                f"  -> {group.destination}: {senders[:90]}{'...' if len(senders) > 90 else ''}{subject}"
+            )
         if not todo:
             return
         if not really:
@@ -165,7 +211,9 @@ def rules(really: Annotated[bool, typer.Option("--apply", help="Actually create 
             return
         _confirm(f"CREATE {len(todo)}")
         log = RunLog(settings.log_dir, "rules", demo=settings.demo)
-        folder_ids = resolve_folders(client, {g.destination for g in todo}, log, create=True)
+        folder_ids = resolve_folders(
+            client, {g.destination for g in todo}, log, create=True
+        )
         sequence = max((r.get("sequence", 0) for r in existing), default=0) + 1
         created = 0
         for group in todo:
@@ -176,7 +224,12 @@ def rules(really: Annotated[bool, typer.Option("--apply", help="Actually create 
                 log.write("rule_failed", rule=rule["displayName"], error=str(exc))
                 print(f"  Failed: {rule['displayName']}: {exc}")
                 continue
-            log.write("rule_created", rule=rule["displayName"], conditions=rule["conditions"], folder=group.destination)
+            log.write(
+                "rule_created",
+                rule=rule["displayName"],
+                conditions=rule["conditions"],
+                folder=group.destination,
+            )
             created += 1
             sequence += 1
         log.write("finish", created=created)

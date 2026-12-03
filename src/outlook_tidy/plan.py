@@ -64,29 +64,41 @@ class PlanRow:
 
 def load_plan(path: Path) -> list[PlanRow]:
     if not path.exists():
-        raise PlanError(f"No plan found at {path}. Run `analyse` first, then create the plan.")
+        raise PlanError(
+            f"No plan found at {path}. Run `analyse` first, then create the plan."
+        )
     rows: list[PlanRow] = []
     errors: list[str] = []
     with path.open(newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
         missing = {"sender", "action"} - set(reader.fieldnames or [])
         if missing:
-            raise PlanError(f"{path.name} is missing column(s): {', '.join(sorted(missing))}")
+            raise PlanError(
+                f"{path.name} is missing column(s): {', '.join(sorted(missing))}"
+            )
         for line, raw in enumerate(reader, start=2):
             sender = (raw.get("sender") or "").strip().lower()
             if not sender or sender.startswith("#"):
                 continue
             action = (raw.get("action") or "").strip().lower()
             folder = (raw.get("folder") or "").strip()
-            terms = [t.strip().lower() for t in (raw.get("subject_contains") or "").split("|") if t.strip()]
+            terms = [
+                t.strip().lower()
+                for t in (raw.get("subject_contains") or "").split("|")
+                if t.strip()
+            ]
             if action not in ACTIONS:
-                errors.append(f"line {line}: action '{action}' should be one of {', '.join(sorted(ACTIONS))}")
+                errors.append(
+                    f"line {line}: action '{action}' should be one of {', '.join(sorted(ACTIONS))}"
+                )
                 continue
             if action == "file" and not folder:
                 errors.append(f"line {line}: action=file needs a folder")
                 continue
             if "/" in folder:
-                errors.append(f"line {line}: nested folders ('{folder}') aren't supported, use a top-level name")
+                errors.append(
+                    f"line {line}: nested folders ('{folder}') aren't supported, use a top-level name"
+                )
                 continue
             rows.append(
                 PlanRow(
@@ -95,7 +107,8 @@ def load_plan(path: Path) -> list[PlanRow]:
                     subject_terms=terms,
                     action=action,
                     folder=folder,
-                    rule=(raw.get("rule") or "").strip().lower() in {"y", "yes", "true", "1"},
+                    rule=(raw.get("rule") or "").strip().lower()
+                    in {"y", "yes", "true", "1"},
                 )
             )
     if errors:
@@ -121,15 +134,21 @@ def load_overrides(path: Path) -> dict[str, PlanRow]:
             if not message_id:
                 continue
             if action not in ACTIONS or (action == "file" and not folder):
-                errors.append(f"line {line}: needs action file/archive/keep (and a folder for file)")
+                errors.append(
+                    f"line {line}: needs action file/archive/keep (and a folder for file)"
+                )
                 continue
-            overrides[message_id] = PlanRow(line, f"id:{message_id[:12]}", [], action, folder, False)
+            overrides[message_id] = PlanRow(
+                line, f"id:{message_id[:12]}", [], action, folder, False
+            )
     if errors:
         raise PlanError(f"Problems in {path.name}:\n  " + "\n  ".join(errors))
     return overrides
 
 
-def match(rows: list[PlanRow], message: Message, overrides: dict[str, PlanRow] | None = None) -> PlanRow | None:
+def match(
+    rows: list[PlanRow], message: Message, overrides: dict[str, PlanRow] | None = None
+) -> PlanRow | None:
     if overrides and message.id in overrides:
         return overrides[message.id]
     for row in rows:

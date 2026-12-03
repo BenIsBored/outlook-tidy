@@ -17,7 +17,9 @@ RETRY_STATUSES = {429, 500, 502, 503, 504}
 MAX_ATTEMPTS = 6
 BATCH_SIZE = 20  # Graph's limit per $batch request
 
-MESSAGE_FIELDS = "id,from,subject,receivedDateTime,isRead,flag,bodyPreview,internetMessageHeaders"
+MESSAGE_FIELDS = (
+    "id,from,subject,receivedDateTime,isRead,flag,bodyPreview,internetMessageHeaders"
+)
 
 
 class GraphError(RuntimeError):
@@ -68,13 +70,17 @@ class GraphClient:
             break
         assert response is not None
         if response.status_code == 401:
-            raise GraphError("Graph rejected the token (401). Run `outlook-tidy auth` again.")
+            raise GraphError(
+                "Graph rejected the token (401). Run `outlook-tidy auth` again."
+            )
         if not response.ok:
             try:
                 detail = response.json().get("error", {}).get("message", response.text)
             except ValueError:
                 detail = response.text
-            raise GraphError(f"{method} {url} failed ({response.status_code}): {detail}")
+            raise GraphError(
+                f"{method} {url} failed ({response.status_code}): {detail}"
+            )
         return response.json() if response.content else {}
 
     def _paged(self, url: str, params: dict | None = None) -> Iterator[dict]:
@@ -89,14 +95,20 @@ class GraphClient:
     # --- messages --------------------------------------------------------
 
     def inbox_messages(self) -> Iterator[Message]:
-        params = {"$select": MESSAGE_FIELDS, "$top": "100", "$orderby": "receivedDateTime desc"}
+        params = {
+            "$select": MESSAGE_FIELDS,
+            "$top": "100",
+            "$orderby": "receivedDateTime desc",
+        }
         for item in self._paged("/me/mailFolders/inbox/messages", params):
             yield from_graph(item)
 
     def move_messages(self, ids: list[str], destination_id: str) -> list[MoveResult]:
         results: list[MoveResult] = []
         for start in range(0, len(ids), BATCH_SIZE):
-            results.extend(self._move_batch(ids[start : start + BATCH_SIZE], destination_id))
+            results.extend(
+                self._move_batch(ids[start : start + BATCH_SIZE], destination_id)
+            )
         return results
 
     def _move_batch(self, ids: list[str], destination_id: str) -> list[MoveResult]:
@@ -109,7 +121,10 @@ class GraphClient:
                         "id": key,
                         "method": "POST",
                         "url": f"/me/messages/{message_id}/move",
-                        "headers": {"Content-Type": "application/json", "Prefer": 'IdType="ImmutableId"'},
+                        "headers": {
+                            "Content-Type": "application/json",
+                            "Prefer": 'IdType="ImmutableId"',
+                        },
                         "body": {"destinationId": destination_id},
                     }
                     for key, message_id in pending.items()
@@ -120,13 +135,22 @@ class GraphClient:
             for resp in reply.get("responses", []):
                 key, status = resp["id"], resp["status"]
                 if status in RETRY_STATUSES and attempt < MAX_ATTEMPTS - 1:
-                    retry_after = max(retry_after, float((resp.get("headers") or {}).get("Retry-After", 2**attempt)))
+                    retry_after = max(
+                        retry_after,
+                        float(
+                            (resp.get("headers") or {}).get("Retry-After", 2**attempt)
+                        ),
+                    )
                     continue
                 message_id = pending.pop(key)
                 if 200 <= status < 300:
                     done[key] = MoveResult(message_id, resp["body"]["id"])
                 else:
-                    error = (resp.get("body") or {}).get("error", {}).get("message", f"HTTP {status}")
+                    error = (
+                        (resp.get("body") or {})
+                        .get("error", {})
+                        .get("message", f"HTTP {status}")
+                    )
                     done[key] = MoveResult(message_id, None, error)
             if not pending:
                 break
@@ -137,13 +161,20 @@ class GraphClient:
 
     def folders(self) -> dict[str, str]:
         """Top-level folders as {display name: id}."""
-        return {f["displayName"]: f["id"] for f in self._paged("/me/mailFolders", {"$top": "100"})}
+        return {
+            f["displayName"]: f["id"]
+            for f in self._paged("/me/mailFolders", {"$top": "100"})
+        }
 
     def well_known_folder_id(self, name: str) -> str:
-        return self._request("GET", f"/me/mailFolders/{name}", params={"$select": "id"})["id"]
+        return self._request(
+            "GET", f"/me/mailFolders/{name}", params={"$select": "id"}
+        )["id"]
 
     def create_folder(self, name: str) -> str:
-        return self._request("POST", "/me/mailFolders", json={"displayName": name})["id"]
+        return self._request("POST", "/me/mailFolders", json={"displayName": name})[
+            "id"
+        ]
 
     # --- rules -----------------------------------------------------------
 

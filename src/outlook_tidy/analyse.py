@@ -2,7 +2,7 @@
 
 import csv
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from .models import Message
@@ -17,7 +17,7 @@ def _write_csv(path: Path, columns: list[str], rows: list[dict]) -> None:
 
 
 def sender_summary(messages: list[Message], keep_days: int = 30) -> list[dict]:
-    cutoff = datetime.now(timezone.utc) - timedelta(days=keep_days)
+    cutoff = datetime.now(UTC) - timedelta(days=keep_days)
     groups: dict[str, list[Message]] = defaultdict(list)
     for message in messages:
         groups[message.sender].append(message)
@@ -50,7 +50,17 @@ def sender_summary(messages: list[Message], keep_days: int = 30) -> list[dict]:
 def run_analysis(messages: list[Message], data_dir: Path, keep_days: int = 30) -> dict:
     _write_csv(
         data_dir / "messages.csv",
-        ["id", "sender", "name", "subject", "received", "is_read", "flagged", "preview", "unsubscribe"],
+        [
+            "id",
+            "sender",
+            "name",
+            "subject",
+            "received",
+            "is_read",
+            "flagged",
+            "preview",
+            "unsubscribe",
+        ],
         [
             {
                 "id": m.id,
@@ -68,7 +78,11 @@ def run_analysis(messages: list[Message], data_dir: Path, keep_days: int = 30) -
     )
 
     senders = sender_summary(messages, keep_days)
-    _write_csv(data_dir / "senders.csv", list(senders[0].keys()) if senders else ["sender"], senders)
+    _write_csv(
+        data_dir / "senders.csv",
+        list(senders[0].keys()) if senders else ["sender"],
+        senders,
+    )
 
     domains: dict[str, dict] = defaultdict(lambda: {"senders": 0, "count": 0})
     for row in senders:
@@ -77,7 +91,9 @@ def run_analysis(messages: list[Message], data_dir: Path, keep_days: int = 30) -
     _write_csv(
         data_dir / "domains.csv",
         ["domain", "senders", "count"],
-        sorted(({"domain": d, **v} for d, v in domains.items()), key=lambda r: -r["count"]),
+        sorted(
+            ({"domain": d, **v} for d, v in domains.items()), key=lambda r: -r["count"]
+        ),
     )
 
     return {

@@ -27,7 +27,9 @@ def get_token(settings: Settings, interactive: bool = True) -> str:
     """Return an access token, refreshing silently where possible."""
     cache_path = settings.cache_dir / "token.json"
     cache = _load_cache(cache_path)
-    app = msal.PublicClientApplication(settings.client_id, authority=AUTHORITY, token_cache=cache)
+    app = msal.PublicClientApplication(
+        settings.client_id, authority=AUTHORITY, token_cache=cache
+    )
 
     result = None
     accounts = app.get_accounts()
@@ -39,12 +41,16 @@ def get_token(settings: Settings, interactive: bool = True) -> str:
             raise SystemExit("Not signed in. Run `outlook-tidy auth` first.")
         flow = app.initiate_device_flow(scopes=SCOPES)
         if "user_code" not in flow:
-            raise SystemExit(f"Couldn't start sign-in: {flow.get('error_description', flow)}")
+            raise SystemExit(
+                f"Couldn't start sign-in: {flow.get('error_description', flow)}"
+            )
         print(flow["message"], flush=True)
         result = app.acquire_token_by_device_flow(flow)
 
     _save_cache(cache, cache_path)
 
     if "access_token" not in result:
-        raise SystemExit(f"Sign-in failed: {result.get('error_description', result.get('error'))}")
+        raise SystemExit(
+            f"Sign-in failed: {result.get('error_description', result.get('error'))}"
+        )
     return result["access_token"]
