@@ -149,7 +149,11 @@ Inbox now: 520   to move: 450   stays in inbox: 70
 
 ```bash
 uv run pytest
+uv run ruff check
+uv run ruff format --check
 ```
+
+GitHub Actions runs all three on every push to `main` and on every pull request.
 
 Code lives in `src/outlook_tidy/`: `graph.py` (Graph client, retries, batching), `plan.py` (plan format and matching), `apply.py` (dry run, moves, undo), `rules.py`, `unsubscribe.py`, `fake.py` (demo mailbox) and `cli.py`.
 
