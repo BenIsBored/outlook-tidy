@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
 from .graph import MoveResult
-from .models import Message
+from .models import Folder, Message
 
 # (name, address, emails per year, read rate, has unsubscribe, subjects)
 SENDERS = [
@@ -233,6 +233,15 @@ SENDERS = [
 
 FOLDERS = ["Inbox", "Archive", "Drafts", "Sent Items", "Deleted Items", "Junk Email"]
 
+# Made-up user folders for `survey --demo`: path -> sender addresses filed there.
+DEMO_TREE = {
+    "Inbox/Running": ["team@northernrunning.example"],
+    "Inbox/Climbing": ["info@cragandchalk.example"],
+    "Inbox/Friends": ["alex.morgan@mailbox.example"],
+    "Inbox/Friends/Sam": ["sam.taylor@mailbox.example"],
+    "Sport & Events": ["members@liftlab.example"],
+}
+
 
 def demo_messages(
     seed: int = 7, years: float = 3.0, now: datetime | None = None
@@ -275,6 +284,47 @@ class FakeClient:
             name: f"folder-{name.lower().replace(' ', '-')}" for name in FOLDERS
         }
         self._rules: list[dict] = []
+        # User folders: path -> id. Their mail starts in the inbox unless placed by place_demo_tree().
+        self._tree: dict[str, str] = {}
+
+    def place_demo_tree(self) -> None:
+        """File some senders into DEMO_TREE folders, like a mailbox someone has organised."""
+        for path in DEMO_TREE:
+            self._tree[path] = "folder-" + path.lower().replace("/", "-").replace(
+                " ", "-"
+            )
+        for mid, message in self._messages.items():
+            for path, senders in DEMO_TREE.items():
+                if message.sender in senders:
+                    self._location[mid] = self._tree[path]
+
+    def folder_tree(self, skip: set[str] = frozenset()):
+        paths = {"Inbox": "folder-inbox", **self._tree}
+        found = []
+        for path, fid in paths.items():
+            if fid in skip:
+                continue
+            here = [m for m, loc in self._location.items() if loc == fid]
+            children = sum(
+                1
+                for p in paths
+                if p.startswith(path + "/") and p.count("/") == path.count("/") + 1
+            )
+            found.append(
+                Folder(
+                    fid,
+                    path,
+                    len(here),
+                    sum(not self._messages[m].is_read for m in here),
+                    children,
+                )
+            )
+        return found
+
+    def folder_messages(self, folder_id: str) -> Iterator[Message]:
+        for mid, message in self._messages.items():
+            if self._location[mid] == folder_id:
+                yield message
 
     def inbox_messages(self) -> Iterator[Message]:
         for mid, message in self._messages.items():

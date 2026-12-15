@@ -120,6 +120,36 @@ def analyse(keep_days: KeepDays = 30):
 
 
 @app.command()
+def survey():
+    """Read-only: list every user folder (Inbox subfolders included) and who sends to each."""
+
+    def go():
+        from .survey import run_survey, skip_ids
+
+        settings = _settings()
+        log = RunLog(settings.log_dir, "survey", demo=settings.demo)
+        client = _client()
+        if settings.demo:
+            client.place_demo_tree()
+        print("Reading folders (read-only)...", flush=True)
+        folders = client.folder_tree(skip_ids(client))
+        messages = {}
+        for folder in folders:
+            print(f"  {folder.path} ({folder.total})", flush=True)
+            messages[folder.id] = list(client.folder_messages(folder.id))
+        stats = run_survey(folders, messages, settings.data_dir)
+        log.write("finish", **stats)
+        print(
+            f"{stats['folders']} folders ({stats['empty_folders']} empty), {stats['messages']} messages."
+        )
+        print(
+            f"Wrote folders.csv, folder-senders.csv and folder-messages.csv to {settings.data_dir}"
+        )
+
+    _run(go)
+
+
+@app.command()
 def apply(
     keep_days: KeepDays = 30,
     really: Annotated[

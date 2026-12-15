@@ -143,3 +143,27 @@ def test_override_beats_plan(tmp_path):
     p = propose(messages, rows, keep_days=30, now=NOW, overrides=overrides)
     assert [m.id for m in p.moves["House"]] == ["m2"]
     assert p.kept == 1
+
+
+def test_survey_covers_inbox_subfolders_and_skips_system_folders(tmp_path):
+    import csv
+
+    from outlook_tidy.survey import run_survey, skip_ids
+
+    client = FakeClient()
+    client.place_demo_tree()
+    skip = skip_ids(client)
+    folders = client.folder_tree(skip)
+    paths = {f.path for f in folders}
+    assert {"Inbox", "Inbox/Running", "Inbox/Friends/Sam", "Sport & Events"} <= paths
+    assert not any(p.startswith(("Archive", "Junk", "Sent")) for p in paths)
+
+    messages = {f.id: list(client.folder_messages(f.id)) for f in folders}
+    stats = run_survey(folders, messages, tmp_path)
+    with (tmp_path / "folders.csv").open() as handle:
+        rows = {r["path"]: r for r in csv.DictReader(handle)}
+    sam = rows["Inbox/Friends/Sam"]
+    assert int(sam["messages"]) > 0 and "mailbox.example" in sam["top_senders"]
+    assert rows["Inbox/Friends"]["subfolders"] == "1"
+    # Every message is counted exactly once, wherever it lives.
+    assert stats["messages"] == len(client._messages)

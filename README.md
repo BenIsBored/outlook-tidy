@@ -99,6 +99,14 @@ Start small: `apply --only some-sender.example --apply` moves just that sender's
 uv run outlook-tidy undo logs/20261201-101500-apply.jsonl
 ```
 
+### Survey every folder (read-only)
+
+```bash
+uv run outlook-tidy survey
+```
+
+Walks every folder you've made, Inbox subfolders included (it skips Archive, Junk, Sent, Deleted, Drafts, Outbox and Sync Issues), and writes `data/folders.csv` (one row per folder: counts, dates, top senders and an empty `merge_into` column), `data/folder-senders.csv` and `data/folder-messages.csv`. Use it when two folder schemes need merging into one.
+
 ### 5. Create rules for new mail
 
 ```bash

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import requests
 
 from .config import GRAPH
-from .models import Message, from_graph
+from .models import Folder, Message, from_graph
 
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 MAX_ATTEMPTS = 6
@@ -103,6 +103,11 @@ class GraphClient:
         for item in self._paged("/me/mailFolders/inbox/messages", params):
             yield from_graph(item)
 
+    def folder_messages(self, folder_id: str) -> Iterator[Message]:
+        params = {"$select": MESSAGE_FIELDS, "$top": "100"}
+        for item in self._paged(f"/me/mailFolders/{folder_id}/messages", params):
+            yield from_graph(item)
+
     def move_messages(self, ids: list[str], destination_id: str) -> list[MoveResult]:
         results: list[MoveResult] = []
         for start in range(0, len(ids), BATCH_SIZE):
@@ -165,6 +170,30 @@ class GraphClient:
             f["displayName"]: f["id"]
             for f in self._paged("/me/mailFolders", {"$top": "100"})
         }
+
+    def folder_tree(self, skip: set[str] = frozenset()) -> list[Folder]:
+        """Every folder under the mailbox root, depth first, minus `skip` ids and their children."""
+        found: list[Folder] = []
+
+        def walk(url: str, prefix: str) -> None:
+            for f in self._paged(url, {"$top": "100"}):
+                if f["id"] in skip:
+                    continue
+                path = f"{prefix}{f['displayName']}"
+                found.append(
+                    Folder(
+                        f["id"],
+                        path,
+                        f.get("totalItemCount", 0),
+                        f.get("unreadItemCount", 0),
+                        f.get("childFolderCount", 0),
+                    )
+                )
+                if f.get("childFolderCount"):
+                    walk(f"/me/mailFolders/{f['id']}/childFolders", path + "/")
+
+        walk("/me/mailFolders", "")
+        return found
 
     def well_known_folder_id(self, name: str) -> str:
         return self._request(

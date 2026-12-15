@@ -22,6 +22,15 @@ class Message:
         return self.sender.rsplit("@", 1)[-1] if "@" in self.sender else ""
 
 
+@dataclass
+class Folder:
+    id: str
+    path: str  # e.g. "Inbox/Finance/Pensions"
+    total: int
+    unread: int
+    children: int
+
+
 def best_unsubscribe_link(header: str) -> str:
     """Pick a link from a List-Unsubscribe header, preferring https over mailto.
 
