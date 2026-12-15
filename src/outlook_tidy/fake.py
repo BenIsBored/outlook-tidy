@@ -339,7 +339,14 @@ class FakeClient:
 
     def create_folder(self, name: str) -> str:
         self._folders[name] = f"folder-{name.lower().replace(' ', '-')}"
+        self._tree[name] = self._folders[name]
         return self._folders[name]
+
+    def create_child_folder(self, parent_id: str, name: str) -> str:
+        paths = {"folder-inbox": "Inbox", **{fid: p for p, fid in self._tree.items()}}
+        path = f"{paths[parent_id]}/{name}"
+        self._tree[path] = "folder-" + path.lower().replace("/", "-").replace(" ", "-")
+        return self._tree[path]
 
     def move_messages(self, ids: list[str], destination_id: str) -> list[MoveResult]:
         results = []

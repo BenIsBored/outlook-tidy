@@ -167,3 +167,42 @@ def test_survey_covers_inbox_subfolders_and_skips_system_folders(tmp_path):
     assert rows["Inbox/Friends"]["subfolders"] == "1"
     # Every message is counted exactly once, wherever it lives.
     assert stats["messages"] == len(client._messages)
+
+
+def test_migrate_merges_folders_creates_nested_paths_and_undoes(tmp_path):
+    from outlook_tidy import migrate as mig
+    from outlook_tidy.survey import skip_ids
+
+    client = FakeClient()
+    client.place_demo_tree()
+    (tmp_path / "mapping.csv").write_text(
+        "from,messages,to\n"
+        "Inbox/Friends/Sam,10,People/Sam\n"
+        "Inbox/Running,28,Sport & Events\n"
+        "Inbox,400,(leave)\n"
+        "Inbox/Climbing,19,Inbox/Climbing\n"
+    )
+    mapping = mig.load_mapping(tmp_path / "mapping.csv")
+    assert mapping == [
+        ("Inbox/Friends/Sam", "People/Sam"),
+        ("Inbox/Running", "Sport & Events"),
+    ]
+
+    folders = client.folder_tree(skip_ids(client))
+    sizes = {f.path: f.total for f in folders}
+    migration = mig.plan_migration(client, mapping, folders)
+    assert migration.move_count == sizes["Inbox/Friends/Sam"] + sizes["Inbox/Running"]
+
+    log = RunLog(tmp_path, "migrate")
+    moved, failed = mig.execute(client, migration, folders, log)
+    assert (moved, failed) == (migration.move_count, 0)
+    after = {f.path: f.total for f in client.folder_tree(skip_ids(client))}
+    assert after["People/Sam"] == sizes["Inbox/Friends/Sam"]
+    assert after["Inbox/Friends/Sam"] == 0 and after["Inbox/Running"] == 0
+    assert after["Sport & Events"] == sizes["Sport & Events"] + sizes["Inbox/Running"]
+
+    undo(client, log.path, RunLog(tmp_path, "undo"))
+    restored = {f.path: f.total for f in client.folder_tree(skip_ids(client))}
+    assert restored["Inbox/Friends/Sam"] == sizes["Inbox/Friends/Sam"]
+    assert restored["Inbox/Running"] == sizes["Inbox/Running"]
+    assert restored["People/Sam"] == 0

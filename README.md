@@ -107,6 +107,18 @@ uv run outlook-tidy survey
 
 Walks every folder you've made, Inbox subfolders included (it skips Archive, Junk, Sent, Deleted, Drafts, Outbox and Sync Issues), and writes `data/folders.csv` (one row per folder: counts, dates, top senders and an empty `merge_into` column), `data/folder-senders.csv` and `data/folder-messages.csv`. Use it when two folder schemes need merging into one.
 
+### Merge folders (dry run first)
+
+Save `data/mapping.csv` with columns `from,to`: `from` is a path from `folders.csv`, `to` is where its mail should live (e.g. `House/83 Highburn`; missing folders, nested ones included, are created). A `to` that's empty, unchanged or starts with `(` such as `(leave)` moves nothing.
+
+```bash
+uv run outlook-tidy migrate            # dry run: prints from -> to counts, writes data/migrate-preview.csv
+uv run outlook-tidy migrate --apply    # moves mail, logs every move
+uv run outlook-tidy undo logs/<stamp>-migrate.jsonl
+```
+
+Old folders are left in place (empty) for you to remove in Outlook once you're happy.
+
 ### 5. Create rules for new mail
 
 ```bash

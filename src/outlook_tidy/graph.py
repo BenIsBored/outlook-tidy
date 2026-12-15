@@ -205,6 +205,13 @@ class GraphClient:
             "id"
         ]
 
+    def create_child_folder(self, parent_id: str, name: str) -> str:
+        return self._request(
+            "POST",
+            f"/me/mailFolders/{parent_id}/childFolders",
+            json={"displayName": name},
+        )["id"]
+
     # --- rules -----------------------------------------------------------
 
     def rules(self) -> list[dict]:

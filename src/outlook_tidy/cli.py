@@ -150,6 +150,54 @@ def survey():
 
 
 @app.command()
+def migrate(
+    really: Annotated[
+        bool,
+        typer.Option(
+            "--apply", help="Actually move mail. Without this it's a dry run."
+        ),
+    ] = False,
+):
+    """Merge folders per data/mapping.csv (from,to). Dry run unless --apply."""
+
+    def go():
+        from . import migrate as mig
+        from .survey import skip_ids
+
+        settings = _settings()
+        mapping = mig.load_mapping(settings.data_dir / "mapping.csv")
+        client = _client()
+        if settings.demo:
+            client.place_demo_tree()
+        folders = client.folder_tree(skip_ids(client))
+        migration = mig.plan_migration(client, mapping, folders)
+        mig.print_migration(migration)
+        preview = settings.data_dir / "migrate-preview.csv"
+        mig.write_preview(migration, preview)
+        print(f"\nEvery proposed move is listed in {preview}")
+        if not really:
+            print("Dry run: nothing was changed. Re-run with --apply to move mail.")
+            return
+        if migration.move_count == 0:
+            print("Nothing to move.")
+            return
+        _confirm(f"MOVE {migration.move_count}")
+        log = RunLog(
+            settings.log_dir,
+            "migrate",
+            demo=settings.demo,
+            planned=migration.move_count,
+        )
+        moved, failed = mig.execute(client, migration, folders, log)
+        print(f"\nMoved {moved}, failed {failed}. Log: {log.path}")
+        print(
+            f"To reverse this run: outlook-tidy undo {log.path.relative_to(PROJECT_ROOT)}"
+        )
+
+    _run(go)
+
+
+@app.command()
 def apply(
     keep_days: KeepDays = 30,
     really: Annotated[
