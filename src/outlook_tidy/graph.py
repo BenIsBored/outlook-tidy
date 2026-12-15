@@ -212,6 +212,47 @@ class GraphClient:
             json={"displayName": name},
         )["id"]
 
+    def delete_folder(self, folder_id: str) -> None:
+        """Remove an (empty) folder. Callers must check it's empty first."""
+        self._request("DELETE", f"/me/mailFolders/{folder_id}")
+
+    def mark_read(self, ids: list[str]) -> list[MoveResult]:
+        """Mark messages read in $batch calls. Results reuse MoveResult (new_id = id)."""
+        results: list[MoveResult] = []
+        for start in range(0, len(ids), BATCH_SIZE):
+            chunk = ids[start : start + BATCH_SIZE]
+            body = {
+                "requests": [
+                    {
+                        "id": str(i),
+                        "method": "PATCH",
+                        "url": f"/me/messages/{mid}",
+                        "headers": {"Content-Type": "application/json"},
+                        "body": {"isRead": True},
+                    }
+                    for i, mid in enumerate(chunk)
+                ]
+            }
+            for attempt in range(MAX_ATTEMPTS):
+                reply = self._request("POST", "/$batch", json=body)
+                statuses = {r["id"]: r["status"] for r in reply.get("responses", [])}
+                if (
+                    any(s in RETRY_STATUSES for s in statuses.values())
+                    and attempt < MAX_ATTEMPTS - 1
+                ):
+                    time.sleep(_wait_seconds(None, attempt))
+                    continue
+                break
+            for i, mid in enumerate(chunk):
+                status = statuses.get(str(i), 0)
+                ok = 200 <= status < 300
+                results.append(
+                    MoveResult(
+                        mid, mid if ok else None, None if ok else f"HTTP {status}"
+                    )
+                )
+        return results
+
     # --- rules -----------------------------------------------------------
 
     def rules(self) -> list[dict]:

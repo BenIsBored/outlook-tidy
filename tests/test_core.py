@@ -206,3 +206,30 @@ def test_migrate_merges_folders_creates_nested_paths_and_undoes(tmp_path):
     assert restored["Inbox/Friends/Sam"] == sizes["Inbox/Friends/Sam"]
     assert restored["Inbox/Running"] == sizes["Inbox/Running"]
     assert restored["People/Sam"] == 0
+
+
+def test_mark_read_and_remove_empty_after_migrate(tmp_path):
+    from outlook_tidy import migrate as mig
+    from outlook_tidy.runlog import read_log
+    from outlook_tidy.survey import skip_ids
+
+    client = FakeClient()
+    client.place_demo_tree()
+    mapping = [("Inbox/Running", "Sport & Events"), ("Inbox/Friends/Sam", "People/Sam")]
+    folders = client.folder_tree(skip_ids(client))
+    migration = mig.plan_migration(client, mapping, folders)
+    unread = sum(not m.is_read for ms in migration.moves.values() for m in ms)
+    log = RunLog(tmp_path, "migrate")
+    mig.execute(client, migration, folders, log)
+
+    ids = mig.unread_from_log(read_log(log.path))
+    assert len(ids) == unread
+    client.mark_read(ids)
+    assert all(client._messages[i].is_read for i in ids)
+
+    # Friends still has mail, so only Running and Friends/Sam qualify.
+    after = client.folder_tree(skip_ids(client))
+    targets = mig.removable_folders(
+        ["Inbox/Running", "Inbox/Friends/Sam", "Inbox/Friends"], after
+    )
+    assert {f.path for f in targets} == {"Inbox/Friends/Sam", "Inbox/Running"}

@@ -358,6 +358,21 @@ class FakeClient:
                 results.append(MoveResult(mid, None, "Message not found"))
         return results
 
+    def delete_folder(self, folder_id: str) -> None:
+        if any(loc == folder_id for loc in self._location.values()):
+            raise RuntimeError("folder not empty")
+        self._tree = {p: fid for p, fid in self._tree.items() if fid != folder_id}
+
+    def mark_read(self, ids: list[str]) -> list[MoveResult]:
+        out = []
+        for mid in ids:
+            if mid in self._messages:
+                self._messages[mid].is_read = True
+                out.append(MoveResult(mid, mid))
+            else:
+                out.append(MoveResult(mid, None, "Message not found"))
+        return out
+
     def rules(self) -> list[dict]:
         return list(self._rules)
 

@@ -128,6 +128,7 @@ def execute(
                 "sender": m.sender,
                 "from_folder": src,
                 "to_folder": dest,
+                "was_read": m.is_read,
             }
             if result.error:
                 failed += 1
@@ -144,3 +145,33 @@ def execute(
                 )
     log.write("finish", moved=moved, failed=failed)
     return moved, failed
+
+
+def unread_from_log(records: list[dict]) -> list[str]:
+    """New ids of moved messages that were unread when they moved."""
+    return [
+        r["new_id"]
+        for r in records
+        if r.get("event") == "move" and r.get("was_read") is False
+    ]
+
+
+def removable_folders(
+    mapping_sources: list[str], folders: list[Folder], extra: list[str] = ()
+) -> list[Folder]:
+    """Mapped-away (or listed) folders that are now completely empty, deepest first.
+
+    A folder only qualifies if it holds no mail and every folder below it also
+    qualifies, so nothing with mail in it is ever removed.
+    """
+    by_path = {f.path.lower(): f for f in folders}
+    wanted = {p.lower() for p in [*mapping_sources, *extra]}
+    out: list[Folder] = []
+    for folder in sorted(folders, key=lambda f: -f.path.count("/")):
+        key = folder.path.lower()
+        if key not in wanted or folder.total != 0:
+            continue
+        below = [p for p in by_path if p.startswith(key + "/")]
+        if all(p in {o.path.lower() for o in out} for p in below):
+            out.append(folder)
+    return out

@@ -197,6 +197,86 @@ def migrate(
     _run(go)
 
 
+@app.command(name="mark-read")
+def mark_read(
+    log_file: Annotated[Path, typer.Argument(help="A migrate log from logs/.")],
+):
+    """Mark read every email a migrate run moved that was unread."""
+
+    def go():
+        from .migrate import unread_from_log
+        from .runlog import read_log
+
+        settings = _settings()
+        path = log_file if log_file.is_absolute() else PROJECT_ROOT / log_file
+        ids = unread_from_log(read_log(path))
+        print(f"{len(ids)} moved emails were unread.")
+        if not ids:
+            return
+        _confirm(f"READ {len(ids)}")
+        log = RunLog(
+            settings.log_dir, "mark-read", demo=settings.demo, source=path.name
+        )
+        done = failed = 0
+        for result in _client().mark_read(ids):
+            if result.error:
+                failed += 1
+                log.write(
+                    "mark_read_failed", message_id=result.old_id, error=result.error
+                )
+            else:
+                done += 1
+                log.write("marked_read", message_id=result.old_id)
+        log.write("finish", marked=done, failed=failed)
+        print(f"Marked {done} read, failed {failed}. Log: {log.path}")
+
+    _run(go)
+
+
+@app.command(name="remove-empty")
+def remove_empty(
+    really: Annotated[
+        bool, typer.Option("--apply", help="Actually remove folders.")
+    ] = False,
+):
+    """Remove folders that mapping.csv moved away (or marks "(remove, empty)") once they hold no mail."""
+
+    def go():
+        from . import migrate as mig
+        from .survey import skip_ids
+
+        settings = _settings()
+        path = settings.data_dir / "mapping.csv"
+        with path.open(newline="", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
+        sources = [
+            r["from"]
+            for r in rows
+            if (r["to"] or "").strip()
+            and not r["to"].startswith("(leave")
+            and r["to"].strip().lower() != r["from"].strip().lower()
+        ]
+        client = _client()
+        folders = client.folder_tree(skip_ids(client))
+        targets = mig.removable_folders(sources, folders)
+        for folder in targets:
+            print(f"  empty: {folder.path}")
+        print(f"{len(targets)} empty folders can be removed.")
+        if not targets or not really:
+            if targets:
+                print("Dry run: nothing removed. Re-run with --apply.")
+            return
+        _confirm(f"REMOVE {len(targets)}")
+        log = RunLog(settings.log_dir, "remove-empty", demo=settings.demo)
+        for folder in targets:
+            client.delete_folder(folder.id)
+            log.write("folder_removed", folder=folder.path, folder_id=folder.id)
+        log.write("finish", removed=len(targets))
+        print(f"Removed {len(targets)}. Log: {log.path}")
+
+    _run(go)
+
+
 @app.command()
 def apply(
     keep_days: KeepDays = 30,
